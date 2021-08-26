@@ -3,108 +3,50 @@
 
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 
-def _label_list_to_manifest(lst):
-    """Convert the outputs of a label list to manifest content."""
-    all_dist_files = []
-    for f in lst:
-        all_dist_files += f[DefaultInfo].files.to_list()
-    return all_dist_files, "\n".join([dist_file.short_path for dist_file in all_dist_files])
-
 def _generate_dist_manifest_impl(ctx):
     # Create a manifest of dist files to differentiate them from other runfiles.
     dist_manifest = ctx.actions.declare_file(ctx.attr.name + "_dist_manifest.txt")
-    all_dist_files, dist_manifest_content = _label_list_to_manifest(ctx.attr.data)
+    dist_manifest_content = ""
+    all_dist_files = []
+    for f in ctx.attr.data:
+        dist_files = f[DefaultInfo].files.to_list()
+        all_dist_files += dist_files
+        dist_manifest_content += "\n".join([dist_file.short_path for dist_file in dist_files])
     ctx.actions.write(
         output = dist_manifest,
         content = dist_manifest_content,
     )
 
-    dist_archives_manifest = ctx.actions.declare_file(ctx.attr.name + "_dist_archives_manifest.txt")
-    all_dist_archives, dist_archives_manifest_content = _label_list_to_manifest(ctx.attr.archives)
-    ctx.actions.write(
-        output = dist_archives_manifest,
-        content = dist_archives_manifest_content,
-    )
-
-    default_args_manifest = ctx.actions.declare_file(ctx.attr.name + "_default_args.txt")
-    ctx.actions.write(
-        output = default_args_manifest,
-        content = "\n".join(ctx.attr.default_args),
-    )
-
     # Create the runfiles object.
-    runfiles = ctx.runfiles(files = all_dist_files + all_dist_archives + [
-        dist_manifest,
-        dist_archives_manifest,
-        default_args_manifest,
-    ])
+    runfiles = ctx.runfiles(files = [dist_manifest] + all_dist_files)
 
     return [DefaultInfo(runfiles = runfiles)]
+
 
 _generate_dist_manifest = rule(
     implementation = _generate_dist_manifest_impl,
     doc = """Generate a manifest of files to be dist to a directory.""",
     attrs = {
         "data": attr.label_list(
+            mandatory = True,
             allow_files = True,
             doc = """Files or targets to copy to the dist dir.
 
 In the case of targets, the rule copies the list of `files` from the target's DefaultInfo provider.
 """,
         ),
-        "archives": attr.label_list(
-            allow_files = [".tar.gz", ".tar"],
-            doc = """Files or targets to be extracted to the dist dir.
-
-In the case of targets, the rule copies the list of `files` from the target's DefaultInfo provider.
-""",
-        ),
-        "default_args": attr.string_list(
-            doc = "Default arguments provided to the script.",
-        ),
     },
 )
 
-def copy_to_dist_dir(
-        name,
-        data = None,
-        archives = None,
-        flat = None,
-        prefix = None,
-        archive_prefix = None):
+def copy_to_dist_dir(name, data):
     """A dist rule to copy files out of Bazel's output directory into a custom location.
 
-    Example:
-    ```
+Example:
     bazel run //path/to/my:dist_target -- --dist_dir=/tmp/dist
-    ```
-
-    Args:
-        name: name of this rule
-        data: A list of labels, whose outputs are copied to `--dist_dir`.
-        archives: A list of labels, whose outputs are treated as tarballs and
-          extracted to `--dist_dir`.
-        flat: If true, `--flat` is provided to the script by default. Flatten the distribution
-          directory.
-        prefix: If specified, `--prefix <prefix>` is provided to the script by default. Path prefix
-          to apply within dist_dir for copied files.
-        archive_prefix: If specified, `--archive_prefix <prefix>` is provided to the script by
-          default. Path prefix to apply within dist_dir for extracted archives.
-    """
-
-    default_args = []
-    if flat:
-        default_args.append("--flat")
-    if prefix != None:
-        default_args += ["--prefix", prefix]
-    if archive_prefix != None:
-        default_args += ["--archive_prefix", archive_prefix]
-
+"""
     _generate_dist_manifest(
         name = name + "_dist_manifest",
         data = data,
-        archives = archives,
-        default_args = default_args,
     )
 
     copy_file(
