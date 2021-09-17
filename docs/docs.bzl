@@ -21,10 +21,10 @@ def docs(
         name,
         srcs,
         default = None,
-        deps = None,
-        func_template = None,
-        provider_template = None,
-        rule_template = None):
+        deps = [],
+        func_template = "//build/bazel_common_rules/docs:templates/func.vm",
+        provider_template = "//build/bazel_common_rules/docs:templates/provider.vm",
+        rule_template = "//build/bazel_common_rules/docs:templates/rule.vm"):
     """Build docs.
 
     The following rules are also generated:
@@ -48,21 +48,9 @@ def docs(
         rule_template: Template for generating docs for rules.
     """
 
-    all_deps = []
-    all_deps += srcs
-    if deps != None:
-        all_deps += deps
-
-    if func_template == None:
-        func_template = "//build/bazel_common_rules/docs:templates/func.vm"
-    if provider_template == None:
-        provider_template = "//build/bazel_common_rules/docs:templates/provider.vm"
-    if rule_template == None:
-        rule_template = "//build/bazel_common_rules/docs:templates/rule.vm"
-
     bzl_library(
         name = name + "_deps",
-        srcs = all_deps,
+        srcs = srcs + deps,
     )
 
     all_markdown_files = []
@@ -116,8 +104,8 @@ def docs(
             $(location //build/bazel_common_rules/docs:insert_resource.py) \
               --infile $(location //build/bazel_common_rules/docs:index.html) \
               --outfile $(location {name}/root/index.html) \
-              $(location :{name}_default_file.html.frag) \
-              $(locations :{name}_markdown_files)
+              --resources $(location :{name}_default_file.html.frag) \
+                          $(locations :{name}_markdown_files)
         """.format(name = name),
         tools = [
             "//build/bazel_common_rules/docs:insert_resource.py",
